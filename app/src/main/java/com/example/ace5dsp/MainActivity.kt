@@ -34,7 +34,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -48,7 +52,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +70,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 data class DspPreset(
@@ -361,12 +374,36 @@ class DspForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 }
 
+private val PlumBg = Color(0xFF220E17)
+private val PlumCard = Color(0xFF361725)
+private val PlumCardElevated = Color(0xFF471F31)
+private val PlumAccent = Color(0xFFF3B5C8)
+private val PlumAccentSoft = Color(0xFF8F4E66)
+private val PlumText = Color(0xFFFFEFF4)
+private val PlumSubtext = Color(0xFFD5A8B7)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
-                colorScheme = darkColorScheme(primary = Color(0xFF4FD8EB), secondary = Color(0xFF82B1FF), tertiary = Color(0xFF69F0AE))
+                colorScheme = darkColorScheme(
+                    primary = PlumAccent,
+                    onPrimary = Color(0xFF330C1B),
+                    primaryContainer = Color(0xFF532236),
+                    onPrimaryContainer = PlumText,
+                    secondary = Color(0xFFE6C2CF),
+                    secondaryContainer = PlumCardElevated,
+                    onSecondaryContainer = PlumText,
+                    background = PlumBg,
+                    onBackground = PlumText,
+                    surface = PlumBg,
+                    onSurface = PlumText,
+                    surfaceVariant = PlumCard,
+                    onSurfaceVariant = PlumSubtext,
+                    errorContainer = Color(0xFF631D2C),
+                    onErrorContainer = Color(0xFFFFD9DF)
+                )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Ace5DspScreen()
@@ -385,7 +422,7 @@ fun Ace5DspScreen() {
     val mappingVersion by presetManager.mappingVersion.collectAsState()
 
     var hasUsagePermission by remember { mutableStateOf(checkUsageStatsPermission(context)) }
-    var showCustomEqEditor by remember { mutableStateOf(false) }
+    var showCustomEqEditor by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
     val installedApps = remember {
@@ -403,66 +440,67 @@ fun Ace5DspScreen() {
 
     val statusCardColor by animateColorAsState(
         targetValue = when {
-            liveStatus.isRunning && liveStatus.isAudioPlaying -> MaterialTheme.colorScheme.primaryContainer
-            liveStatus.isRunning -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            liveStatus.isRunning && liveStatus.isAudioPlaying -> Color(0xFF5A253B)
+            liveStatus.isRunning -> PlumCardElevated
+            else -> PlumCard
         },
-        animationSpec = tween(450),
+        animationSpec = tween(550),
         label = "statusCardColor"
     )
 
     val dotColor by animateColorAsState(
         targetValue = when {
-            liveStatus.isRunning && liveStatus.isAudioPlaying -> Color(0xFF00E676)
-            liveStatus.isRunning -> Color(0xFF40C4FF)
-            else -> Color(0xFF9E9E9E)
+            liveStatus.isRunning && liveStatus.isAudioPlaying -> Color(0xFFFFB4C8)
+            liveStatus.isRunning -> Color(0xFFD88FA8)
+            else -> Color(0xFF7B4D5E)
         },
-        animationSpec = tween(350),
+        animationSpec = tween(450),
         label = "dotColor"
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
-            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessLow))
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("OnePlus Ace 5 DSP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("DynamicsProcessing • 10-Band EQ • Auto-App", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("OnePlus Ace 5 DSP", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = PlumText)
+                Text("Плавні криві • 10-Band EQ • Auto-App", style = MaterialTheme.typography.bodySmall, color = PlumSubtext)
             }
             Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(dotColor))
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Card(colors = CardDefaults.cardColors(containerColor = statusCardColor), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
-            Column(modifier = Modifier.padding(14.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = statusCardColor), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessLow))) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (liveStatus.isRunning) (if (liveStatus.isAudioPlaying) "Аудіо відтворюється" else "Сервіс активний") else "DSP зупинено",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        color = PlumText
                     )
-                    Text(liveStatus.activePresetName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(liveStatus.activePresetName, style = MaterialTheme.typography.labelLarge, color = PlumAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Активний пакет: ${liveStatus.activePackage ?: "не визначено"}", style = MaterialTheme.typography.bodySmall)
+                Text("Активний пакет: ${liveStatus.activePackage ?: "не визначено"}", style = MaterialTheme.typography.bodySmall, color = PlumSubtext)
             }
         }
 
         AnimatedVisibility(
             visible = !hasUsagePermission,
-            enter = fadeIn(tween(300)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+            enter = fadeIn(tween(350)) + expandVertically(spring(stiffness = Spring.StiffnessLow)),
             exit = fadeOut(tween(250)) + shrinkVertically()
         ) {
             Column {
                 Spacer(modifier = Modifier.height(10.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Потрібен доступ до статистики використання для автоперемикання.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text("Дозволити") }
+                        Text("Потрібен доступ до статистики використання для автоперемикання.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }, shape = RoundedCornerShape(16.dp)) { Text("Дозволити") }
                     }
                 }
             }
@@ -477,54 +515,77 @@ fun Ace5DspScreen() {
                     val intent = Intent(context, DspForegroundService::class.java)
                     if (!liveStatus.isRunning) context.startForegroundService(intent) else context.stopService(intent)
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(if (liveStatus.isRunning) "Зупинити DSP" else "Запустити DSP")
             }
-            OutlinedButton(onClick = { showCustomEqEditor = !showCustomEqEditor }, shape = RoundedCornerShape(14.dp)) {
-                Text(if (showCustomEqEditor) "Сховати EQ" else "Ручний EQ")
+            OutlinedButton(onClick = { showCustomEqEditor = !showCustomEqEditor }, shape = RoundedCornerShape(20.dp)) {
+                Text(if (showCustomEqEditor) "Згорнути криві" else "Криві EQ")
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Пресети та EQ") })
-            Tab(selected = selectedTab == 1, onClick = { hasUsagePermission = checkUsageStatsPermission(context); selectedTab = 1 }, text = { Text("Додатки (${installedApps.size})") })
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(PlumCard).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Пресети та криві", "Додатки (${installedApps.size})").forEachIndexed { idx, title ->
+                val active = selectedTab == idx
+                val tabBg by animateColorAsState(if (active) PlumCardElevated else Color.Transparent, tween(300), label = "tabBg")
+                val tabFg by animateColorAsState(if (active) PlumAccent else PlumSubtext, tween(300), label = "tabFg")
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(tabBg)
+                        .clickable {
+                            if (idx == 1) hasUsagePermission = checkUsageStatsPermission(context)
+                            selectedTab = idx
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = tabFg)
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
         if (selectedTab == 0) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessLow)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Глобальний / базовий пресет", style = MaterialTheme.typography.titleMedium)
+                Text("Пресет звучання", style = MaterialTheme.typography.titleMedium, color = PlumText)
                 val allPresets = presetManager.allPresets()
                 val currentDefault = remember(mappingVersion, customPreset) { presetManager.getDefaultPreset() }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(allPresets, key = { it.id }) { preset ->
                         val isSelected = preset.id == currentDefault.id
-                        val chipBg by animateColorAsState(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, tween(250), label = "chipBg")
-                        val chipText by animateColorAsState(if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, tween(250), label = "chipText")
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { presetManager.setDefaultPreset(preset.id) },
-                            label = { Text(preset.name, color = chipText) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = chipBg, containerColor = chipBg)
-                        )
+                        val chipBg by animateColorAsState(if (isSelected) PlumAccent else PlumCard, tween(300), label = "chipBg")
+                        val chipText by animateColorAsState(if (isSelected) Color(0xFF2D0B18) else PlumText, tween(300), label = "chipText")
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(chipBg)
+                                .clickable { presetManager.setDefaultPreset(preset.id) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        ) {
+                            Text(preset.name, style = MaterialTheme.typography.labelLarge, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal, color = chipText)
+                        }
                     }
                 }
 
                 AnimatedVisibility(
                     visible = showCustomEqEditor,
-                    enter = fadeIn(tween(300)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                    enter = fadeIn(tween(350)) + expandVertically(spring(stiffness = Spring.StiffnessLow)),
                     exit = fadeOut(tween(250)) + shrinkVertically()
                 ) {
-                    CustomEqualizerCard(
+                    SmoothCurvesEqualizerPanel(
                         initialPreset = customPreset,
                         onSave = { updated ->
                             presetManager.saveCustomPreset(updated)
@@ -539,20 +600,20 @@ fun Ace5DspScreen() {
                     val assigned = remember(mappingVersion, customPreset) { presetManager.getPresetForPackage(pkg) }
                     var expanded by remember { mutableStateOf(false) }
                     val cardColor by animateColorAsState(
-                        if (liveStatus.activePackage == pkg) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        tween(300),
+                        if (liveStatus.activePackage == pkg) PlumCardElevated else PlumCard,
+                        tween(350),
                         label = "appCardColor"
                     )
 
-                    Card(colors = CardDefaults.cardColors(containerColor = cardColor), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessLow))) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Card(colors = CardDefaults.cardColors(containerColor = cardColor), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessLow))) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(appName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(assigned.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text(appName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = PlumText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(assigned.name, style = MaterialTheme.typography.bodySmall, color = PlumAccent)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Box {
-                                OutlinedButton(onClick = { expanded = true }, shape = RoundedCornerShape(12.dp)) { Text("Пресет") }
+                                OutlinedButton(onClick = { expanded = true }, shape = RoundedCornerShape(16.dp)) { Text("Пресет", color = PlumText) }
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                     presetManager.allPresets().forEach { preset ->
                                         DropdownMenuItem(text = { Text(preset.name) }, onClick = { presetManager.setPresetForPackage(pkg, preset.id); expanded = false })
@@ -568,45 +629,264 @@ fun Ace5DspScreen() {
 }
 
 @Composable
-fun CustomEqualizerCard(initialPreset: DspPreset, onSave: (DspPreset) -> Unit) {
+fun SmoothCurvesEqualizerPanel(initialPreset: DspPreset, onSave: (DspPreset) -> Unit) {
     var draftBands by remember(initialPreset) { mutableStateOf(initialPreset.normalizedBands()) }
+    var selectedBand by remember { mutableIntStateOf(1) }
     var limiterDb by remember(initialPreset) { mutableFloatStateOf(initialPreset.limiterThresholdDb) }
     var mbcRatio by remember(initialPreset) { mutableFloatStateOf(initialPreset.mbcCompressionRatio) }
 
-    val animatedLimiter by animateFloatAsState(limiterDb, spring(stiffness = Spring.StiffnessMediumLow), label = "animLimiter")
-    val animatedMbc by animateFloatAsState(mbcRatio, spring(stiffness = Spring.StiffnessMediumLow), label = "animMbc")
+    val animatedBands = draftBands.mapIndexed { idx, gain ->
+        animateFloatAsState(gain, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "anim_band_$idx").value
+    }
+    val animatedLimiter by animateFloatAsState(limiterDb, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "anim_limiter")
+    val animatedMbc by animateFloatAsState(mbcRatio, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "anim_mbc")
 
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Ручний 10-смуговий еквалайзер", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            draftBands.forEachIndexed { index, gain ->
-                val animatedGain by animateFloatAsState(gain, spring(stiffness = Spring.StiffnessMedium), label = "band_$index")
-                val db = ((animatedGain * 10f).roundToInt() / 10f)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${DefaultPresets.LABELS[index]} Hz", style = MaterialTheme.typography.labelLarge)
-                        Text("${if (db > 0f) "+" else ""}$db dB", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = PlumCard), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessLow))) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Крива 10-смугового EQ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = PlumText)
+                    val activeDb = ((animatedBands[selectedBand] * 10f).roundToInt() / 10f)
+                    Text("${DefaultPresets.LABELS[selectedBand]} Hz • ${if (activeDb > 0f) "+" else ""}$activeDb dB", style = MaterialTheme.typography.labelLarge, color = PlumAccent)
+                }
+
+                EqSmoothCurveCanvas(
+                    bands = animatedBands,
+                    selectedIndex = selectedBand,
+                    onSelectBand = { selectedBand = it },
+                    onBandChange = { idx, newDb ->
+                        selectedBand = idx
+                        val snapped = ((newDb * 2f).roundToInt() / 2f).coerceIn(-12f, 12f)
+                        draftBands = draftBands.toMutableList().also { it[idx] = snapped }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(175.dp)
+                )
+
+                BandFineWaveControl(
+                    bandLabel = "${DefaultPresets.LABELS[selectedBand]} Hz",
+                    gainDb = draftBands[selectedBand],
+                    onGainChange = { newDb ->
+                        val snapped = ((newDb * 2f).roundToInt() / 2f).coerceIn(-12f, 12f)
+                        draftBands = draftBands.toMutableList().also { it[selectedBand] = snapped }
                     }
-                    Slider(
-                        value = gain,
-                        onValueChange = { v ->
-                            val snapped = ((v * 2f).roundToInt() / 2f).coerceIn(-12f, 12f)
-                            draftBands = draftBands.toMutableList().also { it[index] = snapped }
-                        },
-                        valueRange = -12f..12f
+                )
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = PlumCard), modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Лімітер порогу", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = PlumText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${((animatedLimiter * 10f).roundToInt() / 10f)} dB", style = MaterialTheme.typography.labelMedium, color = PlumAccent)
+                    }
+                    LimiterCurveCanvas(
+                        thresholdDb = animatedLimiter,
+                        onThresholdChange = { newThresh -> limiterDb = ((newThresh * 10f).roundToInt() / 10f).coerceIn(-6f, 0f) },
+                        modifier = Modifier.fillMaxWidth().height(115.dp)
                     )
                 }
             }
-            HorizontalDivider()
-            Text("Лімітер порогу: ${((animatedLimiter * 10f).roundToInt() / 10f)} dB", style = MaterialTheme.typography.labelLarge)
-            Slider(value = limiterDb, onValueChange = { limiterDb = ((it * 10f).roundToInt() / 10f).coerceIn(-6f, 0f) }, valueRange = -6f..0f)
-            Text("Компресія MBC: ${((animatedMbc * 10f).roundToInt() / 10f)}:1", style = MaterialTheme.typography.labelLarge)
-            Slider(value = mbcRatio, onValueChange = { mbcRatio = ((it * 10f).roundToInt() / 10f).coerceIn(1.0f, 4.0f) }, valueRange = 1.0f..4.0f)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { draftBands = List(10) { 0f }; limiterDb = -0.5f; mbcRatio = 1.0f }, modifier = Modifier.weight(1f)) { Text("Скинути") }
-                Button(onClick = { onSave(initialPreset.copy(bandGainsDb = draftBands, limiterThresholdDb = limiterDb, mbcCompressionRatio = mbcRatio, isCustom = true)) }, modifier = Modifier.weight(1f)) { Text("Зберегти й увімкнути") }
+
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = PlumCard), modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Компресія MBC", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = PlumText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${((animatedMbc * 10f).roundToInt() / 10f)}:1", style = MaterialTheme.typography.labelMedium, color = PlumAccent)
+                    }
+                    MbcCompressionCurveCanvas(
+                        ratio = animatedMbc,
+                        onRatioChange = { newRatio -> mbcRatio = ((newRatio * 10f).roundToInt() / 10f).coerceIn(1.0f, 4.0f) },
+                        modifier = Modifier.fillMaxWidth().height(115.dp)
+                    )
+                }
             }
         }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { draftBands = List(10) { 0f }; limiterDb = -0.5f; mbcRatio = 1.0f }, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) { Text("Скинути", color = PlumText) }
+            Button(onClick = { onSave(initialPreset.copy(bandGainsDb = draftBands, limiterThresholdDb = limiterDb, mbcCompressionRatio = mbcRatio, isCustom = true)) }, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) { Text("Зберегти й увімкнути") }
+        }
+    }
+}
+
+@Composable
+private fun EqSmoothCurveCanvas(bands: List<Float>, selectedIndex: Int, onSelectBand: (Int) -> Unit, onBandChange: (Int, Float) -> Unit, modifier: Modifier = Modifier) {
+    fun yForDb(db: Float, top: Float, bottom: Float): Float = bottom - (((db + 12f) / 24f).coerceIn(0f, 1f)) * (bottom - top)
+    fun dbForY(y: Float, top: Float, bottom: Float): Float = (((bottom - y) / (bottom - top).coerceAtLeast(1f)).coerceIn(0f, 1f)) * 24f - 12f
+
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(PlumBg.copy(alpha = 0.65f))
+            .pointerInput(bands.size) {
+                detectTapGestures { offset ->
+                    val padX = 18.dp.toPx()
+                    val padY = 18.dp.toPx()
+                    val stepX = ((size.width - padX * 2).coerceAtLeast(1f)) / (bands.size - 1).coerceAtLeast(1)
+                    val idx = (((offset.x - padX) / stepX).roundToInt()).coerceIn(0, bands.lastIndex)
+                    onSelectBand(idx)
+                    onBandChange(idx, dbForY(offset.y, padY, size.height - padY))
+                }
+            }
+            .pointerInput(bands.size) {
+                var activeIdx = selectedIndex
+                detectDragGestures(
+                    onDragStart = { start ->
+                        val padX = 18.dp.toPx()
+                        val padY = 18.dp.toPx()
+                        val stepX = ((size.width - padX * 2).coerceAtLeast(1f)) / (bands.size - 1).coerceAtLeast(1)
+                        activeIdx = (((start.x - padX) / stepX).roundToInt()).coerceIn(0, bands.lastIndex)
+                        onSelectBand(activeIdx)
+                        onBandChange(activeIdx, dbForY(start.y, padY, size.height - padY))
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        onBandChange(activeIdx, dbForY(change.position.y, 18.dp.toPx(), size.height - 18.dp.toPx()))
+                    }
+                )
+            }
+    ) {
+        val padX = 18.dp.toPx()
+        val top = 18.dp.toPx()
+        val bottom = size.height - top
+        val left = padX
+        val right = size.width - padX
+        val stepX = ((right - left).coerceAtLeast(1f)) / (bands.size - 1).coerceAtLeast(1)
+
+        listOf(-6f, 0f, 6f).forEach { level ->
+            val y = yForDb(level, top, bottom)
+            drawLine(color = if (level == 0f) PlumAccentSoft.copy(alpha = 0.45f) else PlumSubtext.copy(alpha = 0.14f), start = Offset(left, y), end = Offset(right, y), strokeWidth = if (level == 0f) 1.5.dp.toPx() else 1.dp.toPx())
+        }
+
+        val points = bands.mapIndexed { i, db -> Offset(left + i * stepX, yForDb(db, top, bottom)) }
+        points.forEachIndexed { i, pt ->
+            drawLine(color = if (i == selectedIndex) PlumAccent.copy(alpha = 0.35f) else PlumSubtext.copy(alpha = 0.12f), start = Offset(pt.x, top), end = Offset(pt.x, bottom), strokeWidth = 1.dp.toPx())
+        }
+
+        val curvePath = Path().apply {
+            moveTo(points.first().x, points.first().y)
+            for (i in 0 until points.lastIndex) {
+                val p0 = points.getOrElse(i - 1) { points[i] }
+                val p1 = points[i]
+                val p2 = points[i + 1]
+                val p3 = points.getOrElse(i + 2) { points[i + 1] }
+                cubicTo(
+                    p1.x + (p2.x - p0.x) / 6f,
+                    (p1.y + (p2.y - p0.y) / 6f).coerceIn(top - 10.dp.toPx(), bottom + 10.dp.toPx()),
+                    p2.x - (p3.x - p1.x) / 6f,
+                    (p2.y - (p3.y - p1.y) / 6f).coerceIn(top - 10.dp.toPx(), bottom + 10.dp.toPx()),
+                    p2.x,
+                    p2.y
+                )
+            }
+        }
+
+        val fillPath = Path().apply {
+            addPath(curvePath)
+            lineTo(points.last().x, bottom)
+            lineTo(points.first().x, bottom)
+            close()
+        }
+
+        drawPath(path = fillPath, brush = Brush.verticalGradient(colors = listOf(PlumAccent.copy(alpha = 0.32f), Color.Transparent), startY = top, endY = bottom))
+        drawPath(path = curvePath, color = PlumAccent, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+        points.forEachIndexed { i, pt ->
+            val isSel = i == selectedIndex
+            drawCircle(color = if (isSel) Color(0xFFFFEFF4) else PlumAccent, radius = if (isSel) 6.dp.toPx() else 4.dp.toPx(), center = pt)
+            if (isSel) drawCircle(color = PlumAccent.copy(alpha = 0.28f), radius = 12.dp.toPx(), center = pt)
+        }
+    }
+}
+
+@Composable
+private fun BandFineWaveControl(bandLabel: String, gainDb: Float, onGainChange: (Float) -> Unit) {
+    val norm = ((gainDb + 12f) / 24f).coerceIn(0f, 1f)
+    val animatedNorm by animateFloatAsState(norm, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "band_wave_norm")
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Хвиля $bandLabel", style = MaterialTheme.typography.labelMedium, color = PlumSubtext)
+            Text("${if (gainDb > 0f) "+" else ""}${((gainDb * 10f).roundToInt() / 10f)} dB", style = MaterialTheme.typography.labelMedium, color = PlumText)
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(PlumBg.copy(alpha = 0.55f))
+                .pointerInput(Unit) { detectTapGestures { pos -> onGainChange(((pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 24f - 12f) } }
+                .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume(); onGainChange(((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 24f - 12f) } }
+        ) {
+            val midY = size.height / 2f
+            val waveAmp = (abs(animatedNorm - 0.5f) * 2f) * (size.height * 0.28f) + 2.dp.toPx()
+            val path = Path()
+            for (s in 0..48) {
+                val frac = s / 48f
+                val x = frac * size.width
+                val y = midY + kotlin.math.sin(frac * Math.PI * 4.0).toFloat() * waveAmp
+                if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path = path, color = PlumAccent.copy(alpha = 0.85f), style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(color = Color(0xFFFFEFF4), radius = 6.dp.toPx(), center = Offset(animatedNorm * size.width, midY))
+        }
+    }
+}
+
+@Composable
+private fun LimiterCurveCanvas(thresholdDb: Float, onThresholdChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(PlumBg.copy(alpha = 0.65f))
+            .pointerInput(Unit) { detectTapGestures { pos -> onThresholdChange(((pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 6f - 6f) } }
+            .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume(); onThresholdChange(((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 6f - 6f) } }
+    ) {
+        val pad = 10.dp.toPx()
+        val w = (size.width - pad * 2).coerceAtLeast(1f)
+        val h = (size.height - pad * 2).coerceAtLeast(1f)
+        val threshNorm = ((thresholdDb + 6f) / 6f).coerceIn(0f, 1f)
+        val kneeX = pad + threshNorm * w
+        val kneeY = size.height - pad - threshNorm * h
+        val path = Path().apply {
+            moveTo(pad, size.height - pad)
+            cubicTo((kneeX - 10.dp.toPx()).coerceAtLeast(pad), (kneeY + 10.dp.toPx()).coerceAtMost(size.height - pad), kneeX, kneeY, kneeX, kneeY)
+            cubicTo(kneeX + w * 0.15f, kneeY - 2.dp.toPx(), size.width - pad, kneeY, size.width - pad, kneeY)
+        }
+        drawPath(path = path, color = PlumAccent, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round))
+        drawCircle(color = Color(0xFFFFEFF4), radius = 5.dp.toPx(), center = Offset(kneeX, kneeY))
+    }
+}
+
+@Composable
+private fun MbcCompressionCurveCanvas(ratio: Float, onRatioChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(PlumBg.copy(alpha = 0.65f))
+            .pointerInput(Unit) { detectTapGestures { pos -> onRatioChange(1f + ((pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 3f) } }
+            .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume(); onRatioChange(1f + ((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 3f) } }
+    ) {
+        val pad = 10.dp.toPx()
+        val w = (size.width - pad * 2).coerceAtLeast(1f)
+        val h = (size.height - pad * 2).coerceAtLeast(1f)
+        val kneeFrac = 0.45f
+        val kneeX = pad + w * kneeFrac
+        val kneeY = size.height - pad - h * kneeFrac
+        val safeRatio = ratio.coerceAtLeast(1f)
+        val path = Path().apply {
+            moveTo(pad, size.height - pad)
+            lineTo(kneeX, kneeY)
+            for (i in 1..24) {
+                val t = i / 24f
+                val inSpan = w * (1f - kneeFrac) * t
+                val outSpan = (w * (1f - kneeFrac) * (t.toDouble().pow(1.0 / safeRatio))).toFloat().coerceAtMost(h * (1f - kneeFrac))
+                lineTo(kneeX + inSpan, (kneeY - outSpan).coerceAtLeast(pad))
+            }
+        }
+        drawPath(path = path, color = PlumAccent, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(color = Color(0xFFFFEFF4), radius = 5.dp.toPx(), center = Offset(kneeX, kneeY))
     }
 }
 
