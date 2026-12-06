@@ -9,7 +9,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="Ace5 DSP"
+        android:label="ace"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity

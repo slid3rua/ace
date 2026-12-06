@@ -466,7 +466,7 @@ fun Ace5DspScreen() {
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("OnePlus Ace 5 DSP", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = PlumText)
+                Text("ace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = PlumText)
                 Text("Плавні криві • 10-Band EQ • Auto-App", style = MaterialTheme.typography.bodySmall, color = PlumSubtext)
             }
             Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(dotColor))
